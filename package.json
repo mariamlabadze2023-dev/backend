@@ -1,0 +1,12 @@
+{
+  "name": "express-backend",
+  "version": "1.0.0",
+  "description": "My first Express.js backend project",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
