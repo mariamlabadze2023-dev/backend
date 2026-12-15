@@ -559,8 +559,18 @@ const startServer = async () => {
         await mongoose.connect(mongoUri);
         console.log('MongoDB connected successfully!');
 
-        app.listen(PORT, () => {
+        const server = app.listen(PORT, () => {
             console.log(`Server is running on http://localhost:${PORT}`);
+        });
+
+        server.on('error', async (error) => {
+            if (error.code === 'EADDRINUSE') {
+                console.error(`Error: Port ${PORT} is already in use. Stop the existing server first.`);
+            } else {
+                console.error('Server error:', error.message);
+            }
+            await mongoose.connection.close();
+            process.exit(1);
         });
     } catch (error) {
         console.error('MongoDB connection error:', error.message);
