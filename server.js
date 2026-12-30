@@ -7,9 +7,17 @@ const { GoogleGenAI } = require('@google/genai');
 require('dotenv').config();
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+
+const DEFAULT_DEV_ORIGINS = [
+    'http://localhost:5173',
+    'http://localhost:5174',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:5174'
+];
 
 const getAllowedOrigins = () => {
     const envOrigins = [process.env.CORS_ORIGINS, process.env.CLIENT_URL]
@@ -22,10 +30,10 @@ const getAllowedOrigins = () => {
     const devOrigins =
         process.env.NODE_ENV === 'production'
             ? []
-            : ['http://localhost:5173', 'http://localhost:5174'];
+            : DEFAULT_DEV_ORIGINS;
 
     const combined = [...new Set([...envOrigins, ...devOrigins])];
-    return combined.length > 0 ? combined : ['http://localhost:5173', 'http://localhost:5174'];
+    return combined.length > 0 ? combined : DEFAULT_DEV_ORIGINS;
 };
 
 // ==========================================
@@ -910,15 +918,19 @@ const startServer = async () => {
     }
 
     if (!process.env.GEMINI_API_KEY) {
-        console.warn('Warning: GEMINI_API_KEY is missing in .env. /api/ai/ask will return 503 until configured.');
+        console.warn('Warning: GEMINI_API_KEY is missing. AI endpoints will return 503 until configured.');
     }
 
     try {
-        await mongoose.connect(mongoUri);
+        console.log('Connecting to MongoDB...');
+        await mongoose.connect(mongoUri, {
+            serverSelectionTimeoutMS: 15000
+        });
         console.log('MongoDB connected successfully!');
 
-        const server = app.listen(PORT, () => {
-            console.log(`Server is running on http://localhost:${PORT}`);
+        const server = app.listen(PORT, HOST, () => {
+            console.log(`Server is running on http://${HOST}:${PORT}`);
+            console.log(`Allowed CORS origins: ${getAllowedOrigins().join(', ')}`);
         });
 
         server.on('error', async (error) => {
@@ -930,6 +942,17 @@ const startServer = async () => {
             await mongoose.connection.close();
             process.exit(1);
         });
+
+        const shutdown = (signal) => {
+            console.log(`Received ${signal}. Shutting down gracefully...`);
+            server.close(async () => {
+                await mongoose.connection.close();
+                process.exit(0);
+            });
+        };
+
+        process.once('SIGTERM', () => shutdown('SIGTERM'));
+        process.once('SIGINT', () => shutdown('SIGINT'));
     } catch (error) {
         console.error('MongoDB connection error:', error.message);
         process.exit(1);
